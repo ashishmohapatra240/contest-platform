@@ -14,9 +14,117 @@ datasource db {
 }
 
 model User {
+  id           String             @id @default(uuid())
+  name         String?
+  email        String             @unique
+  password     String
+  role         Role               @default(USER)
+  createdAt    DateTime           @default(now())
+  updatedAt    DateTime           @updatedAt
+  submissions  Submission[]
+  leaderboards LeaderboardEntry[]
+  sessions     ContestSession[]
+}
+
+enum Role {
+  USER
+  ADMIN
+}
+
+model Contest {
+  id          String             @id @default(uuid())
+  name        String
+  description String
+  startTime   DateTime?
+  endTime     DateTime?
+  duration    Int //in minutes
+  status      ContestStatus      @default(INACTIVE)
+  roomId      String?            @unique // For WebSocket rooms
+  questions   Question[]
+  leaderboard LeaderboardEntry[]
+  createdAt   DateTime           @default(now())
+  updatedAt   DateTime           @updatedAt
+  submissions Submission[]
+  sessions    ContestSession[]
+}
+
+enum ContestStatus {
+  ACTIVE
+  INACTIVE
+  ENDED
+}
+
+model Question {
+  id          String       @id @default(uuid())
+  title       String
+  description String
+  points      Int
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  mcqoptions  MCQOption[]
+  submissions Submission[]
+  contest     Contest?     @relation(fields: [contestId], references: [id])
+  contestId   String?
+}
+
+model MCQOption {
+  id          String       @id @default(uuid())
+  question    Question     @relation(fields: [questionId], references: [id])
+  questionId  String
+  optionText  String // The actual option content
+  isCorrect   Boolean      @default(false)
+  order       Int          @default(0) // Display order
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  submissions Submission[]
+}
+
+model Submission {
+  id                String     @id @default(uuid())
+  user              User       @relation(fields: [userId], references: [id])
+  userId            String
+  contest           Contest    @relation(fields: [contestId], references: [id])
+  contestId         String
+  question          Question   @relation(fields: [questionId], references: [id])
+  questionId        String
+  selectedOptions   MCQOption? @relation(fields: [selectedOptionsId], references: [id])
+  selectedOptionsId String?
+  isCorrect         Boolean    @default(false)
+  submittedAt       DateTime   @default(now())
+
+  @@unique([userId, contestId, questionId])
+}
+
+model LeaderboardEntry {
   id        String   @id @default(uuid())
-  email     String   @unique
-  password  String
+  user      User     @relation(fields: [userId], references: [id])
+  userId    String
+  contest   Contest  @relation(fields: [contestId], references: [id])
+  contestId String
+  points    Int
+  rank      Int
+  timeTaken Int //in seconds
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+
+  @@unique([userId, contestId])
+  @@index([contestId, rank])
+}
+
+model ContestSession {
+  id             String    @id @default(uuid())
+  user           User      @relation(fields: [userId], references: [id])
+  userId         String
+  contest        Contest   @relation(fields: [contestId], references: [id])
+  contestId      String
+  socketId       String? // WebSocket connection ID
+  roomId         String // Contest room identifier
+  joinedAt       DateTime  @default(now())
+  lastActive     DateTime  @default(now())
+  isActive       Boolean   @default(true)
+  disconnectedAt DateTime?
+
+  @@unique([userId, contestId])
+  @@index([contestId, isActive])
+  @@index([roomId])
 }
